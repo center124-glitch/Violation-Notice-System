@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>SBK Warning Notice — ระบบแจ้งเตือนการทำผิดระเบียบศูนย์</title>
 <!--
-  ===== SBK Violation & Warning Notice System — SBK_Violation_Notice_v5.html =====
+  ===== SBK Violation & Warning Notice System — SBK_Violation_Notice_v6.html =====
   ระบบบันทึกการแจ้งเตือนการทำผิดระเบียบศูนย์ (ซีคอน บางแค)
   ใช้คู่กับ Code_SBK_Violation_Notice_v3.gs (BACKEND_VERSION v3) — server v1–v2 ยังใช้ได้ (ชั้นที่ server ไม่รู้จักจะฝังในช่องสถานที่)
   โครงสร้าง: SPLASH · HEADER · TAB บันทึก / ประวัติ & สถิติ / ตั้งค่า · ใบแจ้งเตือน A4 · รายงานสรุป A4
@@ -21,6 +21,8 @@
    v5 (2026-12-12) ชั้นครึ่ง (B ครึ่ง, 1–4 ครึ่ง) · ใบแจ้งเตือน 1 หน้าแน่นอน (รอฟอนต์ก่อนจัดหน้า + ย่อทั้งหน้าเมื่อจำเป็น)
                    · ดาวน์โหลด PDF / JPEG ชื่อไฟล์มีเลขที่ + วันที่ · Tailwind build ฝังในไฟล์ (ไม่ใช้ CDN) + SweetAlert2 ฝังในไฟล์
                    · บันทึกข้อผิดพลาด (ตั้งค่า) · วันที่หลายรูปแบบ · รายการถูกลบจากเครื่องอื่น → โหลดใหม่อัตโนมัติ
+   v6 (2026-12-12) แก้ถ่ายรูปบน Android: กล้องในแอป (ไม่สลับแอป → แท็บไม่ถูกปิด) + ไฟฉาย + สลับกล้อง + ปุ่มย้อนกลับปิดกล้อง
+                   · ไม่ปฏิเสธรูปที่ไม่มีชนิดไฟล์/นามสกุล · ถอดรหัสรูปด้วย createImageBitmap · บันทึกร่างอัตโนมัติ (ข้อมูล + รูป) กู้คืนได้
 -->
 <!-- ===== PWA: ไอคอนเมื่อเพิ่มไปยังหน้าจอโฮม (มือถือ) / ติดตั้งเป็นแอป (คอมพิวเตอร์) ===== -->
 <meta name="theme-color" content="#2F8FC7" id="metaTheme">
@@ -262,6 +264,25 @@
   /* html2canvas วัดตำแหน่งบรรทัดตัวอักษรด้วยรูป GIF 1×1 · Tailwind preflight ตั้ง img เป็น block ทำให้วัดผิด → ตัวอักษรใน JPEG/PDF เลื่อนลง ~6px
      กฎนี้มีผลเฉพาะรูปตรวจวัดของ html2canvas เท่านั้น (รูปในแอปเป็น PNG/JPEG/SVG) */
   img[src^="data:image/gif;base64,R0lGODlh"] { display: inline !important; vertical-align: baseline !important; }
+  /* ===== v6: กล้องในแอป ===== */
+  .cam { position: fixed; inset: 0; z-index: 8500; background: #000; color: #fff; }
+  .cam video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .cam-msg { position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); background: rgba(0,0,0,.6); padding: 10px 16px; border-radius: 12px; font-weight: 600; }
+  .cam-top, .cam-bottom { position: absolute; left: 0; right: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px max(16px, env(safe-area-inset-left)); }
+  .cam-top { top: 0; padding-top: max(14px, env(safe-area-inset-top)); background: linear-gradient(rgba(0,0,0,.55), transparent); }
+  .cam-bottom { bottom: 0; padding-bottom: max(22px, env(safe-area-inset-bottom)); background: linear-gradient(transparent, rgba(0,0,0,.6)); }
+  .cam-btn { width: 48px; height: 48px; border-radius: 50%; background: rgba(255,255,255,.18); color: #fff; font-size: 22px; display: inline-flex; align-items: center; justify-content: center; backdrop-filter: blur(6px); }
+  .cam-btn.on { background: #F4A443; }
+  .cam-count { font-weight: 700; background: rgba(0,0,0,.45); padding: 6px 14px; border-radius: 999px; }
+  .cam-shutter { width: 78px; height: 78px; border-radius: 50%; border: 5px solid #fff; background: rgba(255,255,255,.25); transition: transform .1s; flex: none; }
+  .cam-shutter:active { transform: scale(.9); background: #fff; }
+  .cam-shutter:disabled { opacity: .4; }
+  .cam-done { min-width: 64px; height: 48px; border-radius: 14px; background: #1D72A8; color: #fff; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px 0 4px; }
+  .cam-done img { width: 40px; height: 40px; border-radius: 10px; object-fit: cover; border: 2px solid #fff; }
+  .cam-flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+  .cam-flash.go { animation: camFlash .35s ease-out; }
+  @keyframes camFlash { 0% { opacity: .85; } 100% { opacity: 0; } }
+  .cam-top [hidden], .cam-bottom [hidden] { visibility: hidden; display: inline-flex !important; }
   /* ===== v4: พื้นหลังเคลื่อนไหว (canvas) — อยู่หลังเนื้อหาเสมอ ไม่รับการแตะ ===== */
   #bgfx { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 0; pointer-events: none; opacity: 0; transition: opacity .8s ease; }
   #bgfx.on { opacity: 1; }
@@ -480,11 +501,12 @@
       <div class="mt-4">
         <span class="label">รูปภาพหลักฐาน <span class="faint font-normal">(สูงสุด 4 รูป · บีบอัดอัตโนมัติ)</span></span>
         <div class="flex flex-wrap gap-2 mb-3 min-w-0">
-          <label class="btn btn-orange cursor-pointer">📷 ถ่ายรูป
-            <input id="fCamera" type="file" accept="image/*" capture="environment" class="sr-only">
-          </label>
-          <label class="btn btn-ghost cursor-pointer">🖼️ เลือกจากคลังภาพ
+          <button type="button" id="btnCam" class="btn btn-orange">📷 ถ่ายรูป</button>
+          <label class="btn btn-ghost cursor-pointer" id="lblGallery">🖼️ คลังภาพ
             <input id="fGallery" type="file" accept="image/*" multiple class="sr-only">
+          </label>
+          <label class="btn btn-ghost cursor-pointer" id="lblCamera" title="เปิดแอปกล้องของเครื่อง (สำรอง)">📱 แอปกล้อง
+            <input id="fCamera" type="file" accept="image/*" capture="environment" class="sr-only">
           </label>
           <span id="imgCount" class="self-center text-sm muted">0/4 รูป</span>
         </div>
@@ -637,6 +659,23 @@
   <div id="noticeStage"><div id="noticeScaler"></div></div>
 </div>
 
+<!-- ===== IN-APP CAMERA ===== -->
+<div id="camModal" class="cam" hidden role="dialog" aria-modal="true" aria-label="กล้องถ่ายรูป">
+  <video id="camVideo" playsinline muted autoplay></video>
+  <div id="camFlash" class="cam-flash"></div>
+  <div id="camMsg" class="cam-msg">กำลังเปิดกล้อง…</div>
+  <div class="cam-top">
+    <button type="button" id="camClose" class="cam-btn" aria-label="ปิดกล้อง">✕</button>
+    <span id="camCount" class="cam-count">0/4</span>
+    <button type="button" id="camTorch" class="cam-btn" aria-label="ไฟฉาย" hidden>🔦</button>
+  </div>
+  <div class="cam-bottom">
+    <button type="button" id="camFlip" class="cam-btn" aria-label="สลับกล้องหน้า/หลัง" hidden>🔄</button>
+    <button type="button" id="camShutter" class="cam-shutter" aria-label="ถ่ายรูป" disabled></button>
+    <button type="button" id="camDone" class="cam-done" aria-label="เสร็จ"><img id="camThumb" alt="" hidden><span>เสร็จ</span></button>
+  </div>
+</div>
+
 <div id="printRoot"></div>
 
 <script>
@@ -647,7 +686,7 @@ const CONFIG = {
   ORG_NAME: 'ศูนย์การค้าซีคอน บางแค',
   ORG_NAME_EN: 'Seacon Bangkae',
   DEPT_NAME: '',              // ชื่อฝ่าย/แผนกบนหัวเอกสาร (เว้นว่าง = ไม่แสดง) เช่น 'ฝ่ายรักษาความปลอดภัย'
-  APP_VERSION: 'v5',
+  APP_VERSION: 'v6',
   BACKEND_VERSION: 'v3',      // ต้องตรงกับ VERSION ใน Code.gs (v1–v2 ยังใช้ได้ — ชั้นที่ server ไม่รู้จักจะถูกฝังในช่องสถานที่)
   // URL ของ Apps Script ที่ Deploy แล้ว — ฝังไว้ถาวร เครื่องไหนเปิดก็เชื่อมต่อได้ทันที
   // (เปลี่ยนชั่วคราวในหน้าตั้งค่าได้ ค่าที่ตั้งจะใช้แทนเฉพาะเครื่องนั้น)
@@ -861,18 +900,20 @@ const IDB = {
     return new Promise((resolve) => {
       try {
         if (!window.indexedDB) { resolve(false); return; }
-        const req = indexedDB.open(CONFIG.APP_KEY + '_db', 1);
-        req.onupgradeneeded = () => { const db = req.result; if (!db.objectStoreNames.contains('queue')) db.createObjectStore('queue', { keyPath: 'ref' }); };
+        // v2: เพิ่ม store "draft" (ร่างฟอร์ม + รูป) — คิวเดิมใน store "queue" อยู่ครบ
+        const req = indexedDB.open(CONFIG.APP_KEY + '_db', 2);
+        req.onupgradeneeded = () => { const db = req.result; if (!db.objectStoreNames.contains('queue')) db.createObjectStore('queue', { keyPath: 'ref' }); if (!db.objectStoreNames.contains('draft')) db.createObjectStore('draft', { keyPath: 'id' }); };
         req.onsuccess = () => { this.db = req.result; this.ok = true; resolve(true); };
         req.onerror = () => resolve(false);
         req.onblocked = () => resolve(false);
       } catch (e) { resolve(false); }
     });
   },
-  tx(mode, fn) {
+  tx(mode, fn) { return this.txs('queue', mode, fn); },
+  txs(store, mode, fn) {
     return new Promise((resolve, reject) => {
-      const t = this.db.transaction('queue', mode);
-      const st = t.objectStore('queue');
+      const t = this.db.transaction(store, mode);
+      const st = t.objectStore(store);
       const r = fn(st);
       t.oncomplete = () => resolve(r && r.result);
       t.onerror = () => reject(t.error || new Error('IndexedDB error'));
@@ -1032,6 +1073,7 @@ function renderCategories() {
   const cur = sel.value;
   sel.innerHTML = `<option value="">— เลือกประเภทความผิด —</option>` + names.map((n) => `<option>${esc(n)}</option>`).join('');
   if (names.includes(cur)) sel.value = cur;
+  else if (STATE.pendingCat && names.includes(STATE.pendingCat)) { sel.value = STATE.pendingCat; STATE.pendingCat = ''; }
   // ตัวกรองรวมชื่อประเภทที่เคยใช้แต่ถูกลบไปแล้วด้วย (ประวัติเก่ายังต้องค้นได้)
   const all = Array.from(new Set(names.concat(STATE.violations.map((v) => v.Category).filter(Boolean))));
   const q = $('#qCategory');
@@ -1211,33 +1253,10 @@ function resetForm() {
   $$('.field.invalid').forEach((e) => e.classList.remove('invalid'));
   $('#detailCount').textContent = '0/5000';
   renderPreviewId();
+  if (DRAFT_READY) clearDraft(); // ตอนเปิดแอปยังไม่ล้าง — ต้องกู้คืนร่างก่อน
 }
 
-// บีบอัดรูปด้วย Canvas: กว้างไม่เกิน 1024px, JPEG 0.75 — รูปมือถือ 3–8MB เหลือ ~150–300KB อัปโหลดผ่านเน็ตมือถือได้เร็ว
-function compressImage(file) {
-  return new Promise((resolve, reject) => {
-    if (!/^image\//.test(file.type) && !/\.(jpe?g|png|webp|heic|heif|gif)$/i.test(file.name)) { reject(new Error(`ไฟล์ "${file.name}" ไม่ใช่รูปภาพ`)); return; }
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      try {
-        const scale = Math.min(1, CONFIG.IMG_MAX_W / img.naturalWidth);
-        const w = Math.max(1, Math.round(img.naturalWidth * scale));
-        const h = Math.max(1, Math.round(img.naturalHeight * scale));
-        const cv = document.createElement('canvas');
-        cv.width = w; cv.height = h;
-        const ctx = cv.getContext('2d');
-        ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h); // PNG โปร่งใส → พื้นขาว (JPEG ไม่มี alpha)
-        ctx.drawImage(img, 0, 0, w, h);
-        const dataUrl = cv.toDataURL('image/jpeg', CONFIG.IMG_QUALITY);
-        resolve({ dataUrl, w, h, kb: Math.round((dataUrl.length * 3) / 4 / 1024), origKb: Math.round(file.size / 1024) });
-      } catch (e) { reject(new Error('บีบอัดรูปไม่สำเร็จ: ' + e.message)); }
-      finally { URL.revokeObjectURL(url); }
-    };
-    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error(`เปิดรูป "${file.name}" ไม่ได้ (รูปแบบไฟล์อาจไม่รองรับในเบราว์เซอร์นี้ เช่น HEIC) — ลองถ่ายใหม่หรือเลือกไฟล์ JPG/PNG`)); };
-    img.src = url;
-  });
-}
+// บีบอัดรูป: ดู compressImage() ในส่วน IMAGE DECODE (v6)
 async function addFiles(files) {
   const list = Array.from(files || []);
   if (!list.length) return;
@@ -1249,6 +1268,7 @@ async function addFiles(files) {
     catch (e) { ErrLog.add('image', e); toast(e.message, 'error'); }
   }
   renderThumbs();
+  saveDraftSoon();
 }
 function renderThumbs() {
   $('#imgCount').textContent = `${STATE.images.length}/${CONFIG.MAX_IMAGES} รูป`;
@@ -1258,7 +1278,8 @@ function renderThumbs() {
       <button type="button" data-rmimg="${i}" class="absolute top-1.5 right-1.5 w-9 h-9 rounded-full bg-black/60 text-white text-lg leading-none" aria-label="ลบรูปที่ ${i + 1}">✕</button>
       <div class="absolute bottom-0 inset-x-0 bg-black/55 text-white text-[11px] px-2 py-1">${im.w}×${im.h} · ${fmt(im.kb)} KB <span class="opacity-70">(จาก ${fmt(im.origKb)} KB)</span></div>
     </div>`).join('');
-  $('#fCamera').disabled = $('#fGallery').disabled = STATE.images.length >= CONFIG.MAX_IMAGES;
+  const full = STATE.images.length >= CONFIG.MAX_IMAGES;
+  $('#fCamera').disabled = $('#fGallery').disabled = $('#btnCam').disabled = full;
 }
 
 function readForm() {
@@ -2162,7 +2183,20 @@ function handleEvents() {
   });
   $('#fCamera').addEventListener('change', (e) => { addFiles(e.target.files); e.target.value = ''; });
   $('#fGallery').addEventListener('change', (e) => { addFiles(e.target.files); e.target.value = ''; });
-  $('#thumbs').addEventListener('click', (e) => { const b = e.target.closest('[data-rmimg]'); if (b) { STATE.images.splice(+b.dataset.rmimg, 1); renderThumbs(); } });
+  // ก่อนสลับไปแอปกล้อง/คลังภาพ: บันทึกร่างทันที (Android อาจปิดแท็บระหว่างนั้น)
+  $('#lblCamera').addEventListener('click', () => { saveDraftNow(); });
+  $('#lblGallery').addEventListener('click', () => { saveDraftNow(); });
+  $('#btnCam').addEventListener('click', () => Cam.open());
+  $('#camShutter').addEventListener('click', () => Cam.capture());
+  $('#camClose').addEventListener('click', () => Cam.close());
+  $('#camDone').addEventListener('click', () => Cam.close());
+  $('#camFlip').addEventListener('click', () => Cam.flip());
+  $('#camTorch').addEventListener('click', () => Cam.toggleTorch());
+  $('#vForm').addEventListener('input', saveDraftSoon);
+  $('#vForm').addEventListener('change', saveDraftSoon);
+  document.addEventListener('visibilitychange', () => { if (document.hidden && DRAFT_DIRTY) saveDraftNow(); });
+  window.addEventListener('pagehide', () => { if (DRAFT_DIRTY) saveDraftNow(); });
+  $('#thumbs').addEventListener('click', (e) => { const b = e.target.closest('[data-rmimg]'); if (b) { STATE.images.splice(+b.dataset.rmimg, 1); renderThumbs(); saveDraftSoon(); } });
   $('#fDetails').addEventListener('input', (e) => { $('#detailCount').textContent = `${e.target.value.length}/5000`; });
   // ล้างข้อความ error ทันทีที่ผู้ใช้แก้ช่องนั้น
   $('#vForm').addEventListener('input', (e) => { if (e.target.id) { e.target.classList.remove('invalid'); const m = $(`[data-err="${e.target.id}"]`); if (m) m.textContent = ''; } });
@@ -2367,7 +2401,7 @@ const Splash = {
   },
   idle() {
     // ไม่พักจอระหว่างบันทึก/พิมพ์ หรือขณะเปิดดูเอกสาร A4 — เลื่อนไปก่อน
-    if (APP_BUSY || document.body.classList.contains('printing') || $('#noticeModal').classList.contains('show')) { this.resetIdle(); return; }
+    if (APP_BUSY || Cam.isOpen || document.body.classList.contains('printing') || $('#noticeModal').classList.contains('show')) { this.resetIdle(); return; }
     this.show(true);
   },
   init() {
@@ -2480,7 +2514,7 @@ const BgFx = {
     this.dots = Array.from({ length: nDots }, (_, i) => ({ x: Math.random() * this.W, y: Math.random() * this.H, r: 1.4 + Math.random() * 2.4, vx: (Math.random() - 0.5) * 0.18, vy: -0.08 - Math.random() * 0.22, c: cols[i % 4], sq: i % 3 === 0 }));
   },
   paused() {
-    return document.hidden || (typeof Splash !== 'undefined' && Splash.locked) || $('#noticeModal').classList.contains('show') || document.body.classList.contains('printing');
+    return document.hidden || (typeof Splash !== 'undefined' && Splash.locked) || (typeof Cam !== 'undefined' && Cam.isOpen) || $('#noticeModal').classList.contains('show') || document.body.classList.contains('printing');
   },
   sync() {
     const on = this.level !== 'off';
@@ -2710,6 +2744,236 @@ async function exportDoc(kind) {
   }
 }
 
+// ===== IMAGE DECODE (ทนทานต่อไฟล์จากกล้อง Android) =====
+// บางเครื่อง Android ส่งไฟล์จากกล้องมาโดย "ไม่มีชนิดไฟล์และไม่มีนามสกุล" → v1–v5 ปฏิเสธว่าไม่ใช่รูป (บั๊ก)
+// ตอนนี้ไม่ตัดสินจากชื่อ/ชนิดไฟล์ แต่ลองถอดรหัสรูปจริง: createImageBitmap (หมุนตาม EXIF, ใช้หน่วยความจำน้อยกว่า) → <img> สำรอง
+const withTimeout = (p, ms, msg) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(msg)), ms))]);
+async function decodeImage(file) {
+  if (window.createImageBitmap) {
+    try { return await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch (e) { /* ลอง <img> ต่อ */ }
+  }
+  const url = URL.createObjectURL(file);
+  try {
+    return await new Promise((resolve, reject) => {
+      const img = new Image();
+      img.decoding = 'async';
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('decode'));
+      img.src = url;
+    });
+  } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
+}
+// แปลงแหล่งภาพ (bitmap / img / video) → JPEG กว้างไม่เกิน IMG_MAX_W
+function sourceToJpeg(src, sw, sh, origKb) {
+  if (!sw || !sh) throw new Error('รูปไม่มีขนาด (ไฟล์อาจเสีย)');
+  const scale = Math.min(1, CONFIG.IMG_MAX_W / sw);
+  const w = Math.max(1, Math.round(sw * scale));
+  const h = Math.max(1, Math.round(sh * scale));
+  const cv = document.createElement('canvas');
+  cv.width = w; cv.height = h;
+  const ctx = cv.getContext('2d');
+  if (!ctx) throw new Error('เครื่องนี้สร้างภาพไม่ได้ (หน่วยความจำไม่พอ) — ลองปิดแอปอื่นแล้วลองใหม่');
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h); // PNG โปร่งใส → พื้นขาว (JPEG ไม่มี alpha)
+  ctx.drawImage(src, 0, 0, w, h);
+  const dataUrl = cv.toDataURL('image/jpeg', CONFIG.IMG_QUALITY);
+  // หน่วยความจำไม่พอ บางเบราว์เซอร์คืน "data:," แทนที่จะ error → ต้องตรวจเอง
+  if (!/^data:image\/jpeg;base64,/.test(dataUrl) || dataUrl.length < 200) throw new Error('บีบอัดรูปไม่สำเร็จ (หน่วยความจำเครื่องไม่พอ) — ลองปิดแอปอื่นแล้วถ่ายใหม่');
+  cv.width = cv.height = 0; // คืนหน่วยความจำทันที (สำคัญบนมือถือ RAM น้อย)
+  return { dataUrl, w, h, kb: Math.round((dataUrl.length * 3) / 4 / 1024), origKb };
+}
+async function compressImage(file) {
+  if (!file) throw new Error('ไม่พบไฟล์รูป');
+  const name = file.name || 'รูปจากกล้อง';
+  if (!file.size) throw new Error(`ไฟล์ "${name}" ว่างเปล่า (0 KB) — กล้องอาจยังบันทึกไม่เสร็จ กรุณาถ่ายใหม่`);
+  if (file.size > 40 * 1024 * 1024) throw new Error(`ไฟล์ "${name}" ใหญ่เกิน 40 MB — กรุณาเลือกรูปที่เล็กกว่า`);
+  // ชนิดไฟล์ว่าง / octet-stream = พบได้บน Android → ปล่อยให้ถอดรหัสตัดสิน · ปฏิเสธเฉพาะที่ชัดเจนว่าไม่ใช่รูป (เช่น PDF, วิดีโอ)
+  if (file.type && !/^image\//.test(file.type) && file.type !== 'application/octet-stream') throw new Error(`ไฟล์ "${name}" ไม่ใช่รูปภาพ (${file.type})`);
+  let src;
+  try { src = await withTimeout(decodeImage(file), 20000, 'timeout'); }
+  catch (e) { throw new Error(`เปิดรูป "${name}" ไม่ได้ — ${/heic|heif/i.test(name + file.type) ? 'รูปแบบ HEIC ไม่รองรับในเบราว์เซอร์นี้ (ตั้งกล้องเป็น JPEG หรือใช้ปุ่ม 📷 ถ่ายรูป ในแอป)' : 'ไฟล์อาจเสียหรือเครื่องหน่วยความจำไม่พอ ลองถ่ายใหม่ด้วยปุ่ม 📷 ถ่ายรูป ในแอป'}`); }
+  try {
+    return sourceToJpeg(src, src.width || src.naturalWidth, src.height || src.naturalHeight, Math.round(file.size / 1024));
+  } finally { if (src && src.close) src.close(); }
+}
+
+// ===== IN-APP CAMERA (getUserMedia) =====
+// ทำไมต้องมี: ปุ่ม capture แบบเดิมจะ "สลับไปแอปกล้อง" → มือถือ Android RAM น้อยมักปิดแท็บ Chrome ทิ้ง
+// กลับมาแล้วหน้าโหลดใหม่ รูปและข้อมูลที่กรอกหาย = อาการ "ถ่ายรูปแนบไม่ได้" · กล้องในแอปไม่ออกจากหน้าเว็บเลย
+const Cam = {
+  stream: null, facing: 'environment', torch: false, isOpen: false, pushed: false, busy: false,
+  supported() { return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) && window.isSecureContext !== false; },
+  async open() {
+    if (STATE.images.length >= CONFIG.MAX_IMAGES) { toast(`แนบรูปครบ ${CONFIG.MAX_IMAGES} รูปแล้ว`, 'warning'); return; }
+    if (!this.supported()) { this.fallback('เบราว์เซอร์นี้เปิดกล้องในแอปไม่ได้'); return; }
+    this.isOpen = true;
+    $('#camModal').hidden = false;
+    document.body.style.overflow = 'hidden';
+    // ปุ่มย้อนกลับของ Android = ปิดกล้อง (ไม่ออกจากแอป)
+    try { history.pushState({ cam: 1 }, ''); this.pushed = true; } catch (e) { this.pushed = false; }
+    this.updateCount();
+    BgFx.sync();
+    await this.start();
+  },
+  async start() {
+    this.stopTracks();
+    $('#camMsg').textContent = 'กำลังเปิดกล้อง…'; $('#camMsg').hidden = false;
+    $('#camShutter').disabled = true;
+    const attempts = [
+      { video: { facingMode: { ideal: this.facing }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false },
+      { video: { facingMode: this.facing }, audio: false },
+      { video: true, audio: false }, // บางเครื่องไม่รองรับเงื่อนไข → ขอกล้องใดก็ได้
+    ];
+    let lastErr = null;
+    for (const c of attempts) {
+      try { this.stream = await withTimeout(navigator.mediaDevices.getUserMedia(c), 15000, 'timeout'); break; }
+      catch (e) { lastErr = e; if (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) break; }
+    }
+    if (!this.isOpen) { this.stopTracks(); return; } // ผู้ใช้ปิดระหว่างรอ
+    if (!this.stream) { this.fail(lastErr); return; }
+    const v = $('#camVideo');
+    v.srcObject = this.stream;
+    try { await v.play(); } catch (e) { /* autoplay muted ควรเล่นได้ */ }
+    // รอจนได้ภาพจริง (บางเครื่องได้ขนาด 0 ช่วงแรก)
+    const t0 = Date.now();
+    while (this.isOpen && !v.videoWidth && Date.now() - t0 < 8000) await sleep(100);
+    if (!v.videoWidth) { this.fail(new Error('กล้องไม่ส่งภาพ')); return; }
+    $('#camMsg').hidden = true;
+    $('#camShutter').disabled = false;
+    // ไฟฉาย: มีเฉพาะบางเครื่อง (ส่วนใหญ่ Android กล้องหลัง)
+    const track = this.stream.getVideoTracks()[0];
+    const caps = track && track.getCapabilities ? track.getCapabilities() : {};
+    this.torch = false;
+    $('#camTorch').hidden = !caps.torch;
+    $('#camTorch').classList.remove('on');
+    $('#camFlip').hidden = false;
+  },
+  stopTracks() { if (this.stream) { this.stream.getTracks().forEach((t) => { try { t.stop(); } catch (e) { /* ปิดแล้ว */ } }); } this.stream = null; },
+  async toggleTorch() {
+    const track = this.stream && this.stream.getVideoTracks()[0];
+    if (!track) return;
+    try { await track.applyConstraints({ advanced: [{ torch: !this.torch }] }); this.torch = !this.torch; $('#camTorch').classList.toggle('on', this.torch); }
+    catch (e) { toast('เปิดไฟฉายไม่ได้บนเครื่องนี้', 'warning'); $('#camTorch').hidden = true; }
+  },
+  async flip() { this.facing = this.facing === 'environment' ? 'user' : 'environment'; await this.start(); },
+  capture() {
+    if (this.busy || !this.stream) return;
+    const v = $('#camVideo');
+    if (!v.videoWidth) return;
+    this.busy = true;
+    try {
+      const img = sourceToJpeg(v, v.videoWidth, v.videoHeight, '-');
+      STATE.images.push(img);
+      renderThumbs();
+      saveDraftSoon();
+      const fl = $('#camFlash'); fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go');
+      if (navigator.vibrate) { try { navigator.vibrate(30); } catch (e) { /* ไม่รองรับ */ } }
+      this.updateCount();
+      if (STATE.images.length >= CONFIG.MAX_IMAGES) { setTimeout(() => this.close(), 450); toast(`ถ่ายครบ ${CONFIG.MAX_IMAGES} รูปแล้ว`); }
+    } catch (e) { ErrLog.add('camera-capture', e); toast(e.message, 'error'); }
+    finally { setTimeout(() => { this.busy = false; }, 350); } // กันกดชัตเตอร์รัวจนได้รูปซ้ำ
+  },
+  updateCount() {
+    $('#camCount').textContent = `${STATE.images.length}/${CONFIG.MAX_IMAGES}`;
+    const last = STATE.images[STATE.images.length - 1];
+    const th = $('#camThumb');
+    if (last) { th.src = last.dataUrl; th.hidden = false; } else th.hidden = true;
+  },
+  close(fromPop) {
+    if (!this.isOpen) return;
+    this.isOpen = false;
+    this.stopTracks();
+    $('#camVideo').srcObject = null;
+    $('#camModal').hidden = true;
+    document.body.style.overflow = '';
+    if (this.pushed && !fromPop) { this.pushed = false; try { history.back(); } catch (e) { /* ไม่มีประวัติ */ } }
+    this.pushed = false;
+    renderThumbs();
+    BgFx.sync();
+  },
+  fail(err) {
+    ErrLog.add('camera', err || 'unknown');
+    const name = (err && err.name) || '';
+    const msg = name === 'NotAllowedError' || name === 'SecurityError'
+      ? 'ยังไม่ได้อนุญาตให้ใช้กล้อง<br><span class="text-sm">Android: แตะไอคอน ⓘ/🔒 หน้าแถบที่อยู่ → สิทธิ์ → กล้อง → อนุญาต แล้วลองใหม่<br>หรือตรวจ ตั้งค่าเครื่อง › แอป › Chrome › สิทธิ์ › กล้อง</span>'
+      : name === 'NotReadableError' || name === 'TrackStartError'
+        ? 'กล้องถูกใช้งานโดยแอปอื่นอยู่ — ปิดแอปกล้อง/วิดีโอคอลอื่นแล้วลองใหม่'
+        : name === 'NotFoundError' || name === 'OverconstrainedError'
+          ? 'ไม่พบกล้องบนอุปกรณ์นี้'
+          : 'เปิดกล้องในแอปไม่สำเร็จ';
+    this.close();
+    Swal.fire({
+      icon: 'warning', title: 'เปิดกล้องไม่ได้', html: `<div class="text-center">${msg}</div>`,
+      showDenyButton: true, confirmButtonText: '🔄 ลองอีกครั้ง', denyButtonText: '📱 ใช้แอปกล้องของเครื่อง', confirmButtonColor: '#1D72A8', denyButtonColor: '#6B7280',
+    }).then((r) => { if (r.isConfirmed) this.open(); else if (r.isDenied) $('#fCamera').click(); });
+  },
+  fallback(reason) {
+    // เปิดแอปกล้องของเครื่องแทน (ร่างข้อมูลถูกบันทึกไว้แล้ว ถ้า Android ปิดแท็บก็กู้คืนได้)
+    saveDraftNow();
+    toast(`${reason} — เปิดแอปกล้องของเครื่องแทน`, 'info');
+    $('#fCamera').click();
+  },
+};
+window.addEventListener('popstate', () => { if (Cam.isOpen) { Cam.pushed = false; Cam.close(true); } });
+// สลับแอป/ล็อกจอระหว่างเปิดกล้อง: ปิดกล้องชั่วคราว (ไม่ค้างไฟกล้อง ประหยัดแบต) แล้วเปิดใหม่เมื่อกลับมา
+document.addEventListener('visibilitychange', () => {
+  if (!Cam.isOpen) return;
+  if (document.hidden) Cam.stopTracks(); else Cam.start();
+});
+
+// ===== DRAFT (บันทึกร่างอัตโนมัติ: ข้อมูลที่กรอก + รูป) =====
+// Android อาจปิดแท็บตอนสลับไปแอปกล้อง/คลังภาพ → เปิดกลับมาจะกู้คืนให้ทั้งหมด · ร่างเก่าเกิน 24 ชม. ทิ้ง
+const DRAFT_FIELDS = ['fDate', 'fCategory', 'fFloor', 'fLocation', 'fOffender', 'fDetails', 'fOfficer'];
+let DRAFT_T = null;
+let DRAFT_READY = false; // true หลังกู้คืนร่างตอนเปิดแอปเสร็จ
+let DRAFT_DIRTY = false;
+function draftData() {
+  const sev = $('input[name="severity"]:checked');
+  const f = {}; DRAFT_FIELDS.forEach((id) => { f[id] = $('#' + id).value; });
+  return { id: 'form', t: Date.now(), fields: f, severity: sev ? sev.value : '', images: STATE.images.slice() };
+}
+function draftHasContent(d) {
+  return !!(d && (d.images.length || d.severity || ['fCategory', 'fFloor', 'fLocation', 'fOffender', 'fDetails'].some((k) => String(d.fields[k] || '').trim())));
+}
+async function saveDraftNow() {
+  clearTimeout(DRAFT_T);
+  const d = draftData();
+  try {
+    if (!draftHasContent(d)) { await clearDraft(); return; }
+    if (IDB.ok) await IDB.txs('draft', 'readwrite', (st) => st.put(d));
+    else setLS('draft', JSON.stringify({ ...d, images: [] })); // ไม่มี IndexedDB: เก็บได้แต่ข้อความ (รูปใหญ่เกิน localStorage)
+    DRAFT_DIRTY = false;
+  } catch (e) {
+    // เก็บรูปไม่ได้ (พื้นที่เต็ม) → อย่างน้อยเก็บข้อความไว้
+    try { if (IDB.ok) await IDB.txs('draft', 'readwrite', (st) => st.put({ ...d, images: [] })); } catch (e2) { ErrLog.add('draft', e2); }
+  }
+}
+function saveDraftSoon() { DRAFT_DIRTY = true; clearTimeout(DRAFT_T); DRAFT_T = setTimeout(saveDraftNow, 600); }
+async function clearDraft() {
+  clearTimeout(DRAFT_T); DRAFT_DIRTY = false;
+  delLS('draft');
+  try { if (IDB.ok) await IDB.txs('draft', 'readwrite', (st) => st.delete('form')); } catch (e) { /* ไม่มีร่าง */ }
+}
+async function restoreDraft() {
+  DRAFT_READY = true;
+  let d = null;
+  try { d = IDB.ok ? await IDB.txs('draft', 'readonly', (st) => st.get('form')) : JSON.parse(getLS('draft', 'null')); } catch (e) { d = null; }
+  if (!d || !d.fields) return;
+  if (Date.now() - (d.t || 0) > 24 * 3600 * 1000 || !draftHasContent(d)) { await clearDraft(); return; }
+  DRAFT_FIELDS.forEach((id) => {
+    const el = $('#' + id);
+    const val = d.fields[id];
+    if (!el || val == null || val === '') return;
+    // ตัวเลือกที่ไม่มีแล้ว (ประเภทถูกลบ) ไม่ใส่ — ให้ผู้ใช้เลือกใหม่
+    if (el.tagName === 'SELECT' && ![...el.options].some((o) => o.value === val)) { if (id === 'fCategory') STATE.pendingCat = val; return; } // ประเภทยังโหลดไม่เสร็จ → ใส่ให้เมื่อโหลดเสร็จ
+    el.value = val;
+  });
+  if (d.severity) { const r = $$('input[name="severity"]').find((x) => x.value === d.severity); if (r) r.checked = true; }
+  STATE.images = (Array.isArray(d.images) ? d.images : []).filter((x) => x && /^data:image\/jpeg;base64,/.test(x.dataUrl)).slice(0, CONFIG.MAX_IMAGES);
+  $('#detailCount').textContent = `${$('#fDetails').value.length}/5000`;
+  renderThumbs();
+  toast(`กู้คืนข้อมูลที่กรอกค้างไว้แล้ว${STATE.images.length ? ` (รูป ${STATE.images.length} รูป)` : ''}`, 'info');
+}
+
 // ===== INIT =====
 async function init() {
   BgFx.init();
@@ -2722,6 +2986,7 @@ async function init() {
   renderAll();
   showTab(['form', 'history', 'settings'].includes(getLS('tab', 'form')) ? getLS('tab', 'form') : 'form');
   await Queue.init();
+  await restoreDraft();
   loadData(!!STATE.violations.length);
   flushQueue();
   setInterval(() => { if (Queue.count()) flushQueue(); }, 60000);
