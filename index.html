@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>SBK Warning Notice — ระบบแจ้งเตือนการทำผิดระเบียบศูนย์</title>
 <!--
-  ===== SBK Violation & Warning Notice System — SBK_Violation_Notice_v6.html =====
+  ===== SBK Violation & Warning Notice System — SBK_Violation_Notice_v7.html =====
   ระบบบันทึกการแจ้งเตือนการทำผิดระเบียบศูนย์ (ซีคอน บางแค)
-  ใช้คู่กับ Code_SBK_Violation_Notice_v3.gs (BACKEND_VERSION v3) — server v1–v2 ยังใช้ได้ (ชั้นที่ server ไม่รู้จักจะฝังในช่องสถานที่)
+  ใช้คู่กับ Code_SBK_Violation_Notice_v4.gs (BACKEND_VERSION v4) — server v1–v3 ยังใช้ได้ (แจ้งให้อัปเดต)
   โครงสร้าง: SPLASH · HEADER · TAB บันทึก / ประวัติ & สถิติ / ตั้งค่า · ใบแจ้งเตือน A4 · รายงานสรุป A4
   การเชื่อมต่อ: อ่าน = JSONP (doGet) · เขียน = POST text/plain (doPost) + ยืนยันผลด้วยรหัส ref เมื่ออ่านคำตอบไม่ได้
   ประวัติเวอร์ชัน
@@ -23,6 +23,10 @@
                    · บันทึกข้อผิดพลาด (ตั้งค่า) · วันที่หลายรูปแบบ · รายการถูกลบจากเครื่องอื่น → โหลดใหม่อัตโนมัติ
    v6 (2026-12-12) แก้ถ่ายรูปบน Android: กล้องในแอป (ไม่สลับแอป → แท็บไม่ถูกปิด) + ไฟฉาย + สลับกล้อง + ปุ่มย้อนกลับปิดกล้อง
                    · ไม่ปฏิเสธรูปที่ไม่มีชนิดไฟล์/นามสกุล · ถอดรหัสรูปด้วย createImageBitmap · บันทึกร่างอัตโนมัติ (ข้อมูล + รูป) กู้คืนได้
+   v7 (2026-12-13) ตรวจทานรอบลึก: ปิดช่องโหว่ HTML ใน toast/ข้อความ server · คิวไม่ตัดสิน "ล้มเหลวถาวร" ตอน server ไม่ว่าง
+                   · บันทึก server ไม่ว่าง → ลองใหม่อัตโนมัติ · ตรวจนาฬิกา/โซนเวลาเครื่องเทียบ server · ข้ามเที่ยงคืน → อัปเดต "วันนี้"
+                   · กลับเข้าแอป → โหลดข้อมูลล่าสุด · จำกัดความยาวช่องตรง server · แก้ "NaN KB" รูปจากกล้อง
+                   · UI: แถบความคืบหน้าฟอร์ม, หัวข้อขั้นตอน, กล่องวางรูป (ลากวางบนคอม), ปุ่มบันทึกไล่สี, หน้ารอแบบไอคอน, ใบยืนยันแบบตั๋ว, toast สีตามประเภท
 -->
 <!-- ===== PWA: ไอคอนเมื่อเพิ่มไปยังหน้าจอโฮม (มือถือ) / ติดตั้งเป็นแอป (คอมพิวเตอร์) ===== -->
 <meta name="theme-color" content="#2F8FC7" id="metaTheme">
@@ -264,6 +268,51 @@
   /* html2canvas วัดตำแหน่งบรรทัดตัวอักษรด้วยรูป GIF 1×1 · Tailwind preflight ตั้ง img เป็น block ทำให้วัดผิด → ตัวอักษรใน JPEG/PDF เลื่อนลง ~6px
      กฎนี้มีผลเฉพาะรูปตรวจวัดของ html2canvas เท่านั้น (รูปในแอปเป็น PNG/JPEG/SVG) */
   img[src^="data:image/gif;base64,R0lGODlh"] { display: inline !important; vertical-align: baseline !important; }
+
+  /* ===== v7 UI ===== */
+  .warn-box { background: #FFF7E6; border: 1px solid #F6D493; color: #7A4B00; border-radius: 14px; padding: 10px 12px; font-size: 13.5px; line-height: 1.55; }
+  [data-theme="dark"] .warn-box { background: #3A2A0C; border-color: #6B4E14; color: #FBD38D; }
+  .progress { height: 10px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+  .progress i { display: block; height: 100%; width: 0; border-radius: 999px; background: linear-gradient(90deg, #5BB4E5, #F4A443, #F07B4F); background-size: 200% 100%; transition: width .45s cubic-bezier(.2,.8,.2,1); animation: hdrFlow 6s linear infinite; }
+  .progress i.done { background: linear-gradient(90deg, #16A34A, #22C55E); }
+  .step { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px dashed var(--line); }
+  .step-no { flex: none; width: 34px; height: 34px; border-radius: 11px; display: inline-flex; align-items: center; justify-content: center; font-family: 'Prompt', sans-serif; font-weight: 700; color: #fff; box-shadow: 0 6px 14px -6px rgba(0,0,0,.35); }
+  .step-no.s1 { background: linear-gradient(135deg, #1D72A8, #4A4FC0); }
+  .step-no.s2 { background: linear-gradient(135deg, #0E7C7B, #16A34A); }
+  .step-no.s3 { background: linear-gradient(135deg, #B4520F, #B83280); }
+  .step-t { font-family: 'Prompt', sans-serif; font-weight: 600; font-size: 15.5px; line-height: 1.3; }
+  .step-s { font-size: 12.5px; color: var(--ink-soft); }
+  .dropzone { aspect-ratio: 1/1; border: 2px dashed color-mix(in srgb, var(--brand) 55%, var(--line)); border-radius: 14px; background: color-mix(in srgb, var(--brand) 7%, var(--surface)); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 8px; text-align: center; color: var(--ink); transition: background .2s, transform .15s; }
+  .dropzone:hover { background: color-mix(in srgb, var(--brand) 14%, var(--surface)); }
+  .dropzone:active { transform: scale(.98); }
+  .dropzone .dz-ico { font-size: 28px; }
+  .dropzone .dz-t { font-weight: 700; font-size: 14px; }
+  .dropzone .dz-s { font-size: 11.5px; color: var(--ink-soft); }
+  #photoZone.drag .dropzone, #photoZone.drag { outline: 3px dashed #F4A443; outline-offset: 4px; border-radius: 16px; }
+  .thumb .thumb-no { position: absolute; left: 6px; top: 6px; width: 26px; height: 26px; border-radius: 8px; background: linear-gradient(135deg, #1D72A8, #4A4FC0); color: #fff; font-weight: 700; font-size: 13px; display: flex; align-items: center; justify-content: center; }
+  .btn-submit { position: relative; overflow: hidden; color: #fff; background: linear-gradient(110deg, #1D72A8 0%, #2A63B8 50%, #4A4FC0 100%); box-shadow: 0 10px 24px -12px rgba(29,114,168,.8); }
+  .btn-submit::after { content: ''; position: absolute; top: 0; left: -60%; width: 40%; height: 100%; transform: skewX(-20deg); background: linear-gradient(90deg, transparent, rgba(255,255,255,.35), transparent); animation: btnShine 3.6s ease-in-out infinite; }
+  @keyframes btnShine { 0%, 55% { left: -60%; } 100% { left: 130%; } }
+  .btn-submit:hover { filter: brightness(1.06); }
+  .floor-sel { padding-left: 30px; }
+  .floor-sel-dot { position: absolute; left: 12px; top: 50%; width: 12px; height: 12px; margin-top: -6px; border-radius: 4px; pointer-events: none; transform: scale(0); transition: transform .2s; }
+  .floor-sel-dot.on { transform: scale(1); }
+  .ov-ring { position: relative; width: 84px; height: 84px; display: flex; align-items: center; justify-content: center; }
+  .ov-ring::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(#5BB4E5, #F4A443, #F07B4F, #7C5CC4, #5BB4E5); -webkit-mask: radial-gradient(circle, transparent 34px, #000 35px); mask: radial-gradient(circle, transparent 34px, #000 35px); animation: spin 1.1s linear infinite; }
+  .ov-ring img { width: 52px; height: 52px; border-radius: 14px; animation: float 2s ease-in-out infinite; }
+  .ticket { position: relative; text-align: left; border-radius: 16px; overflow: hidden; border: 1px solid var(--line); background: var(--surface-2); }
+  .ticket-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 12px 14px; color: #fff; background: linear-gradient(110deg, #1D72A8, #4A4FC0); border-bottom: 2px dashed rgba(255,255,255,.6); }
+  .ticket-top b { font-family: 'Prompt', sans-serif; font-size: 18px; letter-spacing: .5px; }
+  .ticket-row { display: flex; justify-content: space-between; gap: 12px; padding: 7px 14px; font-size: 14px; border-top: 1px solid var(--line-soft); }
+  .ticket-row span { color: var(--ink-soft); flex: none; }
+  .ticket-row b { text-align: right; word-break: break-word; }
+  /* toast: แถบสีตามประเภท */
+  .swal2-popup.swal2-toast { border-left: 5px solid #94A3B8; box-shadow: 0 10px 30px -10px rgba(0,0,0,.35) !important; }
+  .swal2-popup.toast-success { border-left-color: #16A34A; }
+  .swal2-popup.toast-error { border-left-color: #DC2626; }
+  .swal2-popup.toast-warning { border-left-color: #F4A443; }
+  .swal2-popup.toast-info { border-left-color: #2F8FC7; }
+  @media (prefers-reduced-motion: reduce) { .btn-submit::after, .progress i, .ov-ring::before, .ov-ring img { animation: none !important; } }
   /* ===== v6: กล้องในแอป ===== */
   .cam { position: fixed; inset: 0; z-index: 8500; background: #000; color: #fff; }
   .cam video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
@@ -443,6 +492,12 @@
       </div>
     </div>
     <form id="vForm" class="card p-4 sm:p-6" novalidate autocomplete="off">
+      <div id="clockWarn" class="warn-box mb-4" hidden></div>
+      <div class="progress-wrap mb-5" aria-live="polite">
+        <div class="flex items-center justify-between gap-2 text-sm mb-1.5"><span class="font-semibold">ความครบถ้วนของข้อมูล</span><span id="progTxt" class="muted">0/7</span></div>
+        <div class="progress"><i id="progBar"></i></div>
+      </div>
+      <div class="step"><span class="step-no s1">1</span><div><div class="step-t">ข้อมูลเหตุการณ์</div><div class="step-s">เวลา · ประเภท · ระดับการตักเตือน</div></div></div>
 
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div>
@@ -467,38 +522,40 @@
         <div class="err-msg" data-err="severity"></div>
       </div>
 
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
+      <div class="step mt-6"><span class="step-no s2">2</span><div><div class="step-t">ผู้กระทำผิดและสถานที่</div><div class="step-s">ชั้น · สถานที่ · เจ้าหน้าที่ผู้บันทึก</div></div></div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div>
           <label class="label" for="fOffender">ข้อมูลผู้กระทำผิด</label>
-          <textarea id="fOffender" rows="3" class="field" placeholder="ชื่อ-นามสกุล / ทะเบียนรถ / ร้านค้า / เบอร์โทร"></textarea>
+          <textarea id="fOffender" rows="3" maxlength="1000" class="field" placeholder="ชื่อ-นามสกุล / ทะเบียนรถ / ร้านค้า / เบอร์โทร"></textarea>
         </div>
         <div>
           <div class="grid gap-2" style="grid-template-columns:minmax(0,9.5rem) minmax(0,1fr)">
             <div>
               <label class="label" for="fFloor">ชั้น <span class="req">*</span></label>
-              <select id="fFloor" class="field" required></select>
+              <div class="relative"><i id="floorDot" class="floor-sel-dot"></i><select id="fFloor" class="field floor-sel" required></select></div>
               <div class="err-msg" data-err="fFloor"></div>
             </div>
             <div>
               <label class="label" for="fLocation">สถานที่ <span class="req">*</span></label>
-              <input id="fLocation" class="field" list="locList" placeholder="เช่น ลานจอดรถ" required>
+              <input id="fLocation" class="field" maxlength="300" list="locList" placeholder="เช่น ลานจอดรถ" required>
               <datalist id="locList"></datalist>
               <div class="err-msg" data-err="fLocation"></div>
             </div>
           </div>
           <label class="label mt-3" for="fOfficer">ชื่อเจ้าหน้าที่ผู้บันทึก <span class="req">*</span></label>
-          <input id="fOfficer" class="field" placeholder="ชื่อ-นามสกุล เจ้าหน้าที่" required>
+          <input id="fOfficer" class="field" maxlength="200" placeholder="ชื่อ-นามสกุล เจ้าหน้าที่" required>
           <div class="err-msg" data-err="fOfficer"></div>
         </div>
       </div>
 
-      <div class="mt-4">
+      <div class="step mt-6"><span class="step-no s3">3</span><div><div class="step-t">รายละเอียดและหลักฐาน</div><div class="step-s">อธิบายเหตุการณ์ · ภาพถ่ายสูงสุด 4 รูป</div></div></div>
+      <div>
         <label class="label" for="fDetails">รายละเอียดเหตุการณ์ <span class="req">*</span></label>
         <textarea id="fDetails" rows="4" class="field" maxlength="5000" placeholder="อธิบายเหตุการณ์ที่พบ การตักเตือนที่ดำเนินการ" required></textarea>
         <div class="flex justify-between gap-2"><div class="err-msg" data-err="fDetails"></div><div id="detailCount" class="text-xs faint mt-1">0/5000</div></div>
       </div>
 
-      <div class="mt-4">
+      <div class="mt-4" id="photoZone">
         <span class="label">รูปภาพหลักฐาน <span class="faint font-normal">(สูงสุด 4 รูป · บีบอัดอัตโนมัติ)</span></span>
         <div class="flex flex-wrap gap-2 mb-3 min-w-0">
           <button type="button" id="btnCam" class="btn btn-orange">📷 ถ่ายรูป</button>
@@ -514,7 +571,7 @@
       </div>
 
       <div class="flex flex-wrap gap-3 mt-6 pt-5 border-t hairline">
-        <button type="submit" id="btnSubmit" class="btn btn-primary flex-1 min-w-[200px] text-base">💾 บันทึกเหตุการณ์</button>
+        <button type="submit" id="btnSubmit" class="btn btn-submit flex-1 min-w-[200px] text-base">💾 บันทึกเหตุการณ์</button>
         <button type="button" id="btnReset" class="btn btn-ghost">ล้างฟอร์ม</button>
       </div>
     </form>
@@ -637,7 +694,7 @@
 <!-- ===== LOADING OVERLAY ===== -->
 <div id="overlay" role="alertdialog" aria-live="assertive" aria-label="กำลังดำเนินการ">
   <div class="card p-6 w-full max-w-sm text-center shadow-2xl">
-    <div class="spin dark mx-auto" style="width:44px;height:44px;border-width:4px"></div>
+    <div class="ov-ring mx-auto"><img data-asset="icon" alt=""></div>
     <div id="overlayTitle" class="font-head font-semibold text-lg mt-4">กำลังบันทึก…</div>
     <div id="overlayStep" class="text-sm muted mt-1"></div>
     <div id="overlayTime" class="text-xs faint mt-3"></div>
@@ -686,8 +743,8 @@ const CONFIG = {
   ORG_NAME: 'ศูนย์การค้าซีคอน บางแค',
   ORG_NAME_EN: 'Seacon Bangkae',
   DEPT_NAME: '',              // ชื่อฝ่าย/แผนกบนหัวเอกสาร (เว้นว่าง = ไม่แสดง) เช่น 'ฝ่ายรักษาความปลอดภัย'
-  APP_VERSION: 'v6',
-  BACKEND_VERSION: 'v3',      // ต้องตรงกับ VERSION ใน Code.gs (v1–v2 ยังใช้ได้ — ชั้นที่ server ไม่รู้จักจะถูกฝังในช่องสถานที่)
+  APP_VERSION: 'v7',
+  BACKEND_VERSION: 'v4',      // ต้องตรงกับ VERSION ใน Code.gs (v1–v2 ยังใช้ได้ — ชั้นที่ server ไม่รู้จักจะถูกฝังในช่องสถานที่)
   // URL ของ Apps Script ที่ Deploy แล้ว — ฝังไว้ถาวร เครื่องไหนเปิดก็เชื่อมต่อได้ทันที
   // (เปลี่ยนชั่วคราวในหน้าตั้งค่าได้ ค่าที่ตั้งจะใช้แทนเฉพาะเครื่องนั้น)
   DEFAULT_API_URL: 'https://script.google.com/macros/s/AKfycbyO_bRzoviITwCmcIsbM6B3aK3DOXT_04B1JNVSRyWoCSY0x8bAv9FWsDiy9pNgf0Gw2Q/exec',
@@ -761,7 +818,10 @@ function delLS(k) { try { store().removeItem(CONFIG.APP_KEY + '_' + k); } catch 
 // ===== FEEDBACK =====
 let APP_BUSY = false;
 const Toast = Swal.mixin({ toast: true, position: 'top-end', showConfirmButton: false, timer: 2800, timerProgressBar: true });
-function toast(msg, icon = 'success') { Toast.fire({ icon, title: msg }); }
+// titleText = แสดงเป็นข้อความล้วน: ข้อความมีชื่อประเภท/ข้อความจาก server ที่ผู้ใช้พิมพ์ได้ → ห้ามตีความเป็น HTML (กันสคริปต์แฝง)
+function toast(msg, icon = 'success') { Toast.fire({ icon, titleText: String(msg == null ? '' : msg), customClass: { popup: 'toast-' + icon } }); }
+// ข้อความ error ใต้กล่อง SweetAlert ก็เป็น HTML → escape ทุกครั้ง
+const swalError = (m) => Swal.showValidationMessage(esc(m));
 function errorBox(title, msg) { return Swal.fire({ icon: 'error', title, html: esc(msg), confirmButtonText: 'ตกลง', confirmButtonColor: '#1D72A8' }); }
 
 let overlayTimer = null;
@@ -984,6 +1044,8 @@ async function flushQueue(manual = false) {
       try {
         const r = await apiPost('addViolation', { data: payloadForServer(it.data) }, it.ref);
         if (r && r.status === 'success') { sent++; await Queue.remove(it.ref); continue; }
+        // server ไม่ว่าง/เกินโควตาชั่วคราว (retry) ≠ ข้อมูลผิด → เก็บไว้ส่งรอบหน้า (v6 ตัดสินเป็นล้มเหลวถาวร = บั๊ก)
+        if (r && r.retry) { await Queue.update({ ...it, tries: it.tries + 1, failed: false, lastError: r.message || 'เซิร์ฟเวอร์ไม่ว่าง' }); continue; }
         // server ปฏิเสธ (ข้อมูลไม่ครบ) = ส่งซ้ำก็ไม่ผ่าน → หยุดส่ง ให้ผู้ใช้ลบหรือบันทึกใหม่
         await Queue.update({ ...it, tries: it.tries + 1, failed: true, lastError: (r && r.message) || 'ไม่ทราบสาเหตุ' });
       } catch (e) {
@@ -1043,11 +1105,12 @@ async function loadData(silent = false) {
     STATE.backendVersion = r.version || 'v1';
     if (verNum(r.version) < verNum(CONFIG.BACKEND_VERSION) && !V1_WARNED) {
       V1_WARNED = true;
-      toast(`Code.gs บนเซิร์ฟเวอร์เป็น ${r.version || 'v1'} (แอปต้องการ ${CONFIG.BACKEND_VERSION}) — ใช้งานได้ปกติ แต่ชั้นครึ่งจะถูกบันทึกไว้ในช่องสถานที่ชั่วคราว กรุณา Deploy Code ${CONFIG.BACKEND_VERSION} (New version)`, 'warning');
+      toast(`Code.gs บนเซิร์ฟเวอร์เป็น ${r.version || 'v1'} (แอปต้องการ ${CONFIG.BACKEND_VERSION}) — ใช้งานได้ แต่แนะนำ Deploy Code ${CONFIG.BACKEND_VERSION} (New version) เพื่อให้บันทึกเบอร์โทร/ข้อความที่ขึ้นต้นด้วย 0 - + = ได้ถูกต้อง${verNum(r.version) < 3 ? ' และชั้นครึ่งแยกคอลัมน์' : ''}`, 'warning');
     }
     STATE.violations = (Array.isArray(r.violations) ? r.violations : []).filter((v) => v && v.Notice_ID).map(normalizeRecord);
     STATE.categories = (Array.isArray(r.categories) ? r.categories : []).filter((c) => c && c.Category_Name);
     STATE.loadedAt = Date.now();
+    checkClock(r.serverTime);
     cacheData();
     renderAll();
   } catch (e) {
@@ -1244,7 +1307,8 @@ function initForm() {
 }
 function resetForm() {
   $('#vForm').reset();
-  $('#fDate').value = dtLocalValue(new Date());
+  $('#fDate').value = dtLocalValue(typeof nowTrue === 'function' ? nowTrue() : new Date());
+  $('#fDate').dataset.auto = $('#fDate').value; // จำไว้ว่าเป็นค่าที่ระบบเติม (ผู้ใช้ยังไม่แก้)
   $('#fDate').max = dtLocalValue(new Date(Date.now() + 5 * 60000));
   $('#fOfficer').value = getLS('officer', '');
   STATE.images = [];
@@ -1272,12 +1336,19 @@ async function addFiles(files) {
 }
 function renderThumbs() {
   $('#imgCount').textContent = `${STATE.images.length}/${CONFIG.MAX_IMAGES} รูป`;
+  // ขนาดต้นฉบับมีเฉพาะรูปจากไฟล์ (รูปจากกล้องในแอปไม่มี) — เดิมแสดง "จาก NaN KB"
+  const orig = (im) => (Number.isFinite(+im.origKb) && +im.origKb > 0 ? ` <span class="opacity-75">(จาก ${fmt(+im.origKb)} KB)</span>` : ' <span class="opacity-75">· กล้องในแอป</span>');
   $('#thumbs').innerHTML = STATE.images.map((im, i) => `
-    <div class="relative rounded-xl overflow-hidden border hairline soft-box">
+    <div class="thumb relative rounded-xl overflow-hidden border hairline soft-box">
       <img src="${im.dataUrl}" alt="รูปที่ ${i + 1}" class="w-full">
+      <span class="thumb-no">${i + 1}</span>
       <button type="button" data-rmimg="${i}" class="absolute top-1.5 right-1.5 w-9 h-9 rounded-full bg-black/60 text-white text-lg leading-none" aria-label="ลบรูปที่ ${i + 1}">✕</button>
-      <div class="absolute bottom-0 inset-x-0 bg-black/55 text-white text-[11px] px-2 py-1">${im.w}×${im.h} · ${fmt(im.kb)} KB <span class="opacity-70">(จาก ${fmt(im.origKb)} KB)</span></div>
-    </div>`).join('');
+      <div class="absolute bottom-0 inset-x-0 bg-black/55 text-white text-[11px] px-2 py-1">${im.w}×${im.h} · ${fmt(im.kb)} KB${orig(im)}</div>
+    </div>`).join('') + (STATE.images.length < CONFIG.MAX_IMAGES ? `
+    <button type="button" class="dropzone" data-addimg aria-label="เพิ่มรูปหลักฐาน">
+      <span class="dz-ico">📷</span><span class="dz-t">${STATE.images.length ? 'เพิ่มรูป' : 'แตะเพื่อถ่ายรูป'}</span><span class="dz-s">เหลืออีก ${CONFIG.MAX_IMAGES - STATE.images.length} รูป${IS_TOUCH ? '' : ' · ลากไฟล์มาวางได้'}</span>
+    </button>` : '');
+  updateProgress();
   const full = STATE.images.length >= CONFIG.MAX_IMAGES;
   $('#fCamera').disabled = $('#fGallery').disabled = $('#btnCam').disabled = full;
 }
@@ -1299,7 +1370,8 @@ function readForm() {
 function validateForm(d) {
   const errs = {};
   if (!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(d.incidentDate)) errs.fDate = 'กรุณาระบุวันที่-เวลาเกิดเหตุ';
-  else if (parseDT(d.incidentDate) > new Date(Date.now() + 5 * 60000)) errs.fDate = 'วันที่-เวลาเกิดเหตุต้องไม่เกินเวลาปัจจุบัน';
+  else if (parseDT(d.incidentDate) > new Date(nowTrue().getTime() + 5 * 60000)) errs.fDate = 'วันที่-เวลาเกิดเหตุต้องไม่เกินเวลาปัจจุบัน';
+  else if (parseDT(d.incidentDate) < new Date(nowTrue().getTime() - 366 * 86400000)) errs.fDate = 'วันที่-เวลาเกิดเหตุย้อนหลังเกิน 1 ปี — กรุณาตรวจสอบปี (พ.ศ./ค.ศ.)';
   if (!d.category) errs.fCategory = 'กรุณาเลือกประเภทความผิด';
   if (!d.severity) errs.severity = 'กรุณาเลือกระดับการตักเตือน';
   if (!FLOORS.includes(d.floor)) errs.fFloor = 'กรุณาเลือกชั้น';
@@ -1330,9 +1402,16 @@ async function submitForm(ev) {
   showOverlay('กำลังบันทึกข้อมูล…', d.images.length ? `กำลังอัปโหลดรูป ${d.images.length} รูปไป Google Drive และบันทึกลง Google Sheets` : 'กำลังบันทึกลง Google Sheets');
   const stepTimer = setTimeout(() => setOverlayStep('ยังคงดำเนินการ… เน็ตมือถืออาจใช้เวลาสักครู่ กรุณาอย่าปิดหน้านี้'), 12000);
   try {
-    const r = await apiPost('addViolation', { data: payloadForServer(d) }, ref);
+    // server ไม่ว่าง (มีคนบันทึกพร้อมกัน/โควตาชั่วคราว) → ลองใหม่เองสูงสุด 2 ครั้ง ด้วย ref เดิม (ไม่เกิดรายการซ้ำ)
+    let r = await apiPost('addViolation', { data: payloadForServer(d) }, ref);
+    for (let i = 0; r && r.retry && i < 2; i++) {
+      setOverlayStep(`เซิร์ฟเวอร์ไม่ว่าง กำลังลองใหม่ (${i + 1}/2)…`);
+      await sleep(2500 * (i + 1));
+      r = await apiPost('addViolation', { data: payloadForServer(d) }, ref);
+    }
     clearTimeout(stepTimer);
     hideOverlay();
+    if (r && r.retry) { const e = new Error(r.message || 'เซิร์ฟเวอร์ไม่ว่าง'); e.code = 'NET'; throw e; } // ยังไม่ว่าง → เก็บเข้าคิวส่งภายหลัง
     if (!r || r.status !== 'success') throw new Error((r && r.message) || 'บันทึกไม่สำเร็จ');
     const rec = r.record ? normalizeRecord({ ...r.record }) : null;
     if (rec && !STATE.violations.some((v) => v.Notice_ID === rec.Notice_ID)) STATE.violations.unshift(rec);
@@ -1340,9 +1419,16 @@ async function submitForm(ev) {
     cacheData();
     renderAll();
     resetForm();
+    const nImg = (r.imageUrls || []).length;
     const res = await Swal.fire({
       icon: 'success', title: 'บันทึกสำเร็จ',
-      html: `<div class="text-center">เลขที่ใบเตือน<div class="font-head text-2xl font-bold accent my-2">${esc(r.noticeId)}</div>${r.imageUrls && r.imageUrls.length ? `อัปโหลดรูปหลักฐาน ${r.imageUrls.length} รูปแล้ว` : 'ไม่มีรูปแนบ'}</div>`,
+      html: `<div class="ticket">
+          <div class="ticket-top"><span>ใบแจ้งเตือน</span><b>${esc(r.noticeId)}</b></div>
+          <div class="ticket-row"><span>ประเภท</span><b>${esc(d.category)}</b></div>
+          <div class="ticket-row"><span>ระดับ</span><b>${esc(d.severity)}</b></div>
+          <div class="ticket-row"><span>สถานที่</span><b>${esc(floorLabel(d.floor))} · ${esc(d.location)}</b></div>
+          <div class="ticket-row"><span>รูปหลักฐาน</span><b>${nImg ? `${nImg} รูป ✓` : 'ไม่มีรูปแนบ'}</b></div>
+        </div>${r.warning ? `<div class="mt-3 text-sm" style="color:#B45309">⚠️ ${esc(r.warning)}</div>` : ''}`,
       showDenyButton: true, confirmButtonText: '📄 ออกใบแจ้งเตือนทันที', denyButtonText: '📝 บันทึกรายการใหม่',
       confirmButtonColor: '#1D72A8', denyButtonColor: '#8A8A8A',
     });
@@ -1383,7 +1469,7 @@ async function addCategory() {
         const r = await apiPost('addCategory', { name: String(v).trim() });
         if (!r || r.status !== 'success') throw new Error((r && r.message) || 'เพิ่มไม่สำเร็จ');
         return r;
-      } catch (e) { Swal.showValidationMessage(e.message); return false; }
+      } catch (e) { swalError(e.message); return false; }
     },
     allowOutsideClick: () => !Swal.isLoading(),
   });
@@ -1466,7 +1552,7 @@ async function changeStatus(id) {
         if (r && r.status !== 'success' && /ไม่พบ/.test(r.message || '')) { setTimeout(() => loadData(true), 300); throw new Error('ไม่พบรายการนี้ในระบบแล้ว (อาจถูกลบจากเครื่องอื่น) — กำลังโหลดข้อมูลล่าสุดให้'); }
         if (!r || r.status !== 'success') throw new Error((r && r.message) || 'เปลี่ยนสถานะไม่สำเร็จ');
         return st;
-      } catch (e) { Swal.showValidationMessage(e.message); return false; }
+      } catch (e) { swalError(e.message); return false; }
     },
     allowOutsideClick: () => !Swal.isLoading(),
   });
@@ -1488,7 +1574,7 @@ async function deleteViolation(id) {
         if (r && r.status !== 'success' && /ไม่พบ/.test(r.message || '')) { setTimeout(() => loadData(true), 300); throw new Error('รายการนี้ถูกลบไปแล้ว (อาจจากเครื่องอื่น) — กำลังโหลดข้อมูลล่าสุดให้'); }
         if (!r || r.status !== 'success') throw new Error((r && r.message) || 'ลบไม่สำเร็จ');
         return r;
-      } catch (e) { Swal.showValidationMessage(e.message); return false; }
+      } catch (e) { swalError(e.message); return false; }
     },
     allowOutsideClick: () => !Swal.isLoading(),
   });
@@ -1981,7 +2067,7 @@ async function openReportDialog() {
     preConfirm: () => {
       const kind = $('#rKind').value;
       try { const R = reportRange(kind, $('#rFrom').value, $('#rTo').value); return { R, appx: $('#rAppx').checked }; }
-      catch (e) { Swal.showValidationMessage(e.message); return false; }
+      catch (e) { swalError(e.message); return false; }
     },
   });
   if (!value) return;
@@ -2196,7 +2282,18 @@ function handleEvents() {
   $('#vForm').addEventListener('change', saveDraftSoon);
   document.addEventListener('visibilitychange', () => { if (document.hidden && DRAFT_DIRTY) saveDraftNow(); });
   window.addEventListener('pagehide', () => { if (DRAFT_DIRTY) saveDraftNow(); });
-  $('#thumbs').addEventListener('click', (e) => { const b = e.target.closest('[data-rmimg]'); if (b) { STATE.images.splice(+b.dataset.rmimg, 1); renderThumbs(); saveDraftSoon(); } });
+  $('#thumbs').addEventListener('click', (e) => {
+    if (e.target.closest('[data-addimg]')) { Cam.open(); return; }
+    const b = e.target.closest('[data-rmimg]'); if (b) { STATE.images.splice(+b.dataset.rmimg, 1); renderThumbs(); saveDraftSoon(); }
+  });
+  // คอมพิวเตอร์: ลากไฟล์รูปมาวางบนส่วนรูปหลักฐาน
+  const zone = $('#photoZone');
+  ['dragenter', 'dragover'].forEach((ev) => zone.addEventListener(ev, (e) => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) { e.preventDefault(); zone.classList.add('drag'); } }));
+  ['dragleave', 'drop'].forEach((ev) => zone.addEventListener(ev, () => zone.classList.remove('drag')));
+  zone.addEventListener('drop', (e) => { e.preventDefault(); if (e.dataTransfer && e.dataTransfer.files.length) addFiles(e.dataTransfer.files); });
+  $('#fDate').addEventListener('focus', () => { $('#fDate').max = dtLocalValue(new Date(Date.now() + 5 * 60000)); });
+  $('#vForm').addEventListener('input', updateProgress);
+  $('#vForm').addEventListener('change', updateProgress);
   $('#fDetails').addEventListener('input', (e) => { $('#detailCount').textContent = `${e.target.value.length}/5000`; });
   // ล้างข้อความ error ทันทีที่ผู้ใช้แก้ช่องนั้น
   $('#vForm').addEventListener('input', (e) => { if (e.target.id) { e.target.classList.remove('invalid'); const m = $(`[data-err="${e.target.id}"]`); if (m) m.textContent = ''; } });
@@ -2286,7 +2383,8 @@ function handleEvents() {
   window.addEventListener('online', () => { toast('กลับมาออนไลน์แล้ว', 'info'); flushQueue(); loadData(true); });
   window.addEventListener('offline', () => { setConn('err'); toast('ขาดการเชื่อมต่ออินเทอร์เน็ต — บันทึกได้ ระบบจะเก็บไว้ส่งภายหลัง', 'warning'); });
   // เตือนก่อนปิดแท็บ ถ้ากำลังบันทึก หรือมีรายการค้างส่ง/รูปที่แนบไว้แต่ยังไม่บันทึก
-  window.addEventListener('beforeunload', (e) => { if (APP_BUSY || Queue.count() || STATE.images.length) { e.preventDefault(); e.returnValue = ''; } });
+  // ร่าง (รวมรูป) และคิวเก็บใน IndexedDB แล้ว → เตือนเฉพาะตอนกำลังส่ง หรือเครื่องไม่มี IndexedDB (รูปในฟอร์มจะหาย)
+  window.addEventListener('beforeunload', (e) => { if (APP_BUSY || (!IDB.ok && (STATE.images.length || Queue.count()))) { e.preventDefault(); e.returnValue = ''; } });
 }
 
 // ===== THEME (มืด / สว่าง) =====
@@ -2974,6 +3072,68 @@ async function restoreDraft() {
   toast(`กู้คืนข้อมูลที่กรอกค้างไว้แล้ว${STATE.images.length ? ` (รูป ${STATE.images.length} รูป)` : ''}`, 'info');
 }
 
+// ===== v7: ตรวจนาฬิกา/โซนเวลาเครื่อง · ความคืบหน้าฟอร์ม · ข้ามวัน · กลับเข้าแอป =====
+const IS_TOUCH = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
+let CLOCK_SKEW = 0;     // ms: เวลาเครื่อง − เวลา server (บวก = เครื่องเร็ว)
+let TZ_OK = true;
+// server ส่งเวลาไทย "yyyy-MM-dd HH:mm:ss" → เทียบกับนาฬิกาเครื่อง
+// เครื่องตั้งเวลา/โซนเวลาผิด = "วันเวลาเกิดเหตุ" ที่เติมอัตโนมัติผิด และสถิติ "วันนี้" ผิดวัน → แจ้งให้ผู้ใช้รู้
+function checkClock(serverTime) {
+  const m = String(serverTime || '').match(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})$/);
+  if (!m) return;
+  const serverMs = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4] - 7, +m[5], +m[6]); // เวลาไทย = UTC+7
+  CLOCK_SKEW = Date.now() - serverMs;
+  TZ_OK = new Date().getTimezoneOffset() === -420;
+  const msgs = [];
+  if (!TZ_OK) msgs.push('โซนเวลาของเครื่องนี้ไม่ใช่เวลาประเทศไทย (UTC+7) — วันเวลาเกิดเหตุที่เติมให้อัตโนมัติและสถิติ "วันนี้" อาจคลาดเคลื่อน กรุณาตั้งโซนเวลาเครื่องเป็น "กรุงเทพฯ" หรือตรวจเวลาก่อนบันทึก');
+  // เผื่อเวลาเดินทางของข้อมูล 2 นาที · เกิน 5 นาทีถือว่านาฬิกาเครื่องผิด
+  if (Math.abs(CLOCK_SKEW) > 5 * 60000) msgs.push(`นาฬิกาเครื่องนี้${CLOCK_SKEW > 0 ? 'เร็ว' : 'ช้า'}กว่าเวลาจริงประมาณ ${fmt(Math.round(Math.abs(CLOCK_SKEW) / 60000))} นาที — ระบบปรับเวลาที่เติมอัตโนมัติให้แล้ว แต่ควรตั้ง "วันที่และเวลาอัตโนมัติ" ในเครื่อง`);
+  // ฟอร์มเติมเวลาไว้ก่อนรู้เวลา server → ถ้าผู้ใช้ยังไม่แก้ ให้แทนด้วยเวลาที่ชดเชยแล้ว
+  const fd = $('#fDate');
+  if (fd && fd.value && fd.value === fd.dataset.auto) { fd.value = dtLocalValue(nowTrue()); fd.dataset.auto = fd.value; }
+  const box = $('#clockWarn');
+  box.hidden = !msgs.length;
+  box.innerHTML = msgs.map((t) => `<div>⏰ ${esc(t)}</div>`).join('');
+  if (msgs.length && !checkClock.logged) { checkClock.logged = true; ErrLog.add('clock', msgs.join(' | ')); }
+}
+// "ตอนนี้" ที่ถูกต้อง (ชดเชยนาฬิกาเครื่องเมื่อโซนเวลาถูก)
+const nowTrue = () => new Date(Date.now() - (TZ_OK ? CLOCK_SKEW : 0));
+
+// แถบความครบถ้วน: นับเฉพาะช่องบังคับ 7 ช่อง (ตรงกับ validateForm)
+function updateProgress() {
+  const d = readForm();
+  const checks = [
+    /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(d.incidentDate), !!d.category, !!d.severity, FLOORS.includes(d.floor), !!d.location, !!d.details, !!d.officer,
+  ];
+  const n = checks.filter(Boolean).length;
+  const bar = $('#progBar');
+  if (!bar) return;
+  bar.style.width = `${(n / checks.length) * 100}%`;
+  bar.classList.toggle('done', n === checks.length);
+  $('#progTxt').textContent = n === checks.length ? 'พร้อมบันทึก ✓' : `${n}/${checks.length} ช่องที่จำเป็น`;
+  const dot = $('#floorDot');
+  if (dot) { dot.style.background = FLOORS.includes(d.floor) ? floorColor(d.floor) : 'transparent'; dot.classList.toggle('on', FLOORS.includes(d.floor)); }
+}
+
+// เปิดแอปค้างข้ามเที่ยงคืน → เลขที่ตัวอย่าง / การ์ด "วันนี้" / เวลาสูงสุดที่เลือกได้ ต้องขยับตามวันใหม่
+let DAY_KEY = isoLocal(new Date());
+function watchDayChange() {
+  const k = isoLocal(new Date());
+  if (k === DAY_KEY) return;
+  DAY_KEY = k;
+  renderPreviewId();
+  applyFilter();
+  $('#fDate').max = dtLocalValue(new Date(Date.now() + 5 * 60000));
+}
+// กลับเข้าแอปหลังพับไว้ ≥ 2 นาที → ดึงข้อมูลล่าสุด (เครื่องอื่นอาจเพิ่ม/ลบ/เปลี่ยนสถานะไปแล้ว) + ส่งคิวที่ค้าง
+let HIDDEN_AT = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { HIDDEN_AT = Date.now(); return; }
+  watchDayChange();
+  if (HIDDEN_AT && Date.now() - HIDDEN_AT > 2 * 60000 && apiUrl()) { loadData(true); flushQueue(); }
+  HIDDEN_AT = 0;
+});
+
 // ===== INIT =====
 async function init() {
   BgFx.init();
@@ -2990,6 +3150,9 @@ async function init() {
   loadData(!!STATE.violations.length);
   flushQueue();
   setInterval(() => { if (Queue.count()) flushQueue(); }, 60000);
+  setInterval(watchDayChange, 30000);
+  $$('img[data-asset]').forEach((i) => { if (!i.getAttribute('src')) i.src = window.ASSETS[i.dataset.asset]; });
+  updateProgress();
 }
 document.addEventListener('DOMContentLoaded', init);
 </script>
